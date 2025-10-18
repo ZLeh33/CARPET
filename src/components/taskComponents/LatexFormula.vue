@@ -130,13 +130,15 @@
 
             interface UserData {
                 inputType : string;
+                selectedOption: string; 
                 value : string;
             }
             
             const createEmptyUserDataObject = () : UserData => {
                 return {
                     inputType : "",
-                    value : ""
+                    value : "",
+                    selectedOption : ""
                 }
             } 
 
@@ -200,7 +202,7 @@
                 const $icon = $(target).children('i');
                 const $firstInput = $('#parameter' + index);
 
-                const isReadonly = $firstInput.prop('readonly'); // aktueller Zustand
+                const isReadonly = $firstInput.prop('readonly'); 
 
                 if (isReadonly) {
                     $firstInput.prop('readonly', false);
@@ -230,6 +232,7 @@
                     });
                 }else{
                     $('#'+inputId).attr('type',inputTyp);
+                    userData.value[parameterListe.value[inputIndex]].inputType = inputTyp;
                 }
             }
             const deleteInputByIndex = (inputIndex : number) => {
@@ -240,7 +243,7 @@
             }
             const setValueForInputByIndex = (inputIndex : number, value : any) => {
                 const inputId = 'inputForParameter'+ inputIndex;
-                $('#'+inputId).val(value);
+                $('#'+inputId).val(value).trigger('change');
             }
             
             const onInputTypeSelected = (event : Event, index: number) =>{
@@ -249,7 +252,7 @@
                 const value = target.value;
                 
                 deleteInputByIndex(index);
-
+                userData.value[parameterListe.value[index]].selectedOption = value;
                 switch(value.toLowerCase()){
                     case 'constant' : createInput('text',index , false);
                                     break;
@@ -460,7 +463,7 @@ textarea {
     margin-top: 0% !important;
 }
 </style>
-<style>
+<style scoped>
 .custom-modal-overlay {
     position: fixed; top:0; left:0; right:0; bottom:0;
     background: rgba(0,0,0,0.5);
