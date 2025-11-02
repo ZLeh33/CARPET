@@ -136,44 +136,46 @@ export default {
     };
 
     const preparePayload = (instruction) => {
-      const payload = {};
-      const dataPath = `${path}__component__data`;
-      const data = getProperty(dataPath);
+      const safeElements = elements.value || {};
 
-      if (elements.value) {
-        const parameters = {};
+      const parameters: { [key: string]: any } = Object.entries(safeElements).reduce(
+        (parameters, [name, parameter]: [string, { [key: string]: any }]) => {
+          const { formType, initial } = parameter;
+          const payload = { ...parameters, [name]: initial };
 
-        for (const [name, parameter] of Object.entries(elements.value)) {
-          const { formType, initial, value } = parameter;
+          if (formType === "RangeFormField")
+            payload[name] = [initial.lowerValue, initial.upperValue];
+          if (formType === "ValueFormField")
+            payload[name] = parameter.value;
 
-          if (formType === "RangeFormField") {
-            parameters[name] = [initial.lowerValue, initial.upperValue];
-          } else if (formType === "ValueFormField") {
-            parameters[name] = value;
-          } else {
-            parameters[name] = initial;
-          }
+          return payload;
+        },
+        {}
+      );
+
+      const extraDataPath = computed(() => `${path}__component__data`);
+      if (extraDataPath.value) {
+        const data = computed(() => getProperty(extraDataPath.value));
+        if (data.value) {
+          Object.entries(data.value).forEach(([key, valuePath]) => {
+            if (typeof valuePath === "object") {
+              parameters[key] = valuePath;
+            } else {
+              const value = getProperty(valuePath);
+              parameters[key] = value;
+            }
+          });
         }
-
-        payload.parameters = parameters;
       }
 
-      if (data) {
-        for (const [key, valuePath] of Object.entries(data)) {
-          if (typeof valuePath === "object") {
-            payload[key] = valuePath;
-          } else {
-            payload[key] = getProperty(valuePath);
-          }
-        }
-      }
+      const payload: { [key: string]: any } = { parameters };
       payload.type = currentTask.value;
       payload.task = currentTask.value;
       payload.instruction = instruction;
 
-      console.log("FINAL PAYLOAD:", payload);
-      return payload; 
+      return payload;
     };
+
 
 
     const currentTask = computed(() => getProperty("currentTask"));
@@ -181,7 +183,7 @@ export default {
     const fetchData = (instruction) => {
       const payload = preparePayload(instruction);
       if(saveFetchedDataInTemplate_Path.value != null) saveFetchData(payload);
-      console.log("Payload:", payload); // Ausgabe des Payloads in der Konsole
+      console.log("Payload:", payload);
       store.dispatch("fetchTaskData", {
         payload: preparePayload(instruction),
         endpoint: `${currentTask.value}/${instruction}`
