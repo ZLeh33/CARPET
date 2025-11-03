@@ -70,7 +70,7 @@
                     :id="`inputTypeSelect${index}`" 
                     @change="onInputTypeSelected($event,index)"
                     >
-                    <option v-for="(value,idx) in selectOptions" :key="idx" :value="value">{{ value }}</option>
+                    <option v-for="(value,idx) in getSelectOptions(index)" :key="idx" :value="value">{{ value }}</option>
                 </select>
                 <button class="edit-button" @click="toggleReadOnly(index , $event)"><i class="fa-solid fa-pencil"></i></button>
                 <button class="delete-button" @click="handleDeleteParameter($event, index)" :id="`deleteParameter${index}`"><i class="fa-solid fa-trash"></i></button>
@@ -116,7 +116,11 @@
             const formula                   = ref("");
             const laTexInput                = ref<string>("");
             const laTexInputPreview         = ref<HTMLElement | null>(null);
-            const selectOptions             = ref(['Bitte auswaehlen','Constant', 'Vom Pfad initialisieren', 'Funktion Aufruf', 'LaTex-Formel']);
+            const showAllSelectOptions      = ref<boolean>(false);
+            const selectOptions             = computed<string[]>(() => showAllSelectOptions.value 
+                                                    ? ['Bitte auswaehlen','Constant', 'Vom Pfad initialisieren', 'Funktion Aufruf', 'LaTex-Formel']
+                                                    : ['Bitte auswaehlen','LaTex-Formel']
+                                                );
             
             let parameterListe              = ref<string[]>([]);
             let addParameter                = ref<boolean>(false);
@@ -269,12 +273,19 @@
                     default: break;
                 }
             }
-
+            const getSelectOptions = (index : number) => {
+                showAllSelectOptions.value = index !== 0;
+                return selectOptions.value;
+            }
             const handleDeleteParameter = (event : Event, index : number) =>{
                 const target = event.currentTarget as HTMLButtonElement;
                 const buttonID : string = target.id;
                 const parameter : string = String($('#parameter'+index).val());
                 if(parameter && parameter.length > 0){
+                    if(parameterListe.value.length > 1 && index == 0){
+                        showNotify("Parameter löschen",`Das Parameter ${parameter} wurde nicht gelöscht, es muss zuerst zugehörige Parameter gelöscht werden` , "error");
+                        return;
+                    }
                     if(parameterListe.value.includes(parameter)){
                         parameterListe.value.splice(parameterListe.value.indexOf(parameter),1);
                         delete userData.value[parameter];
@@ -328,8 +339,9 @@
                 console.log("Parsed symbols:", symbols);
 
                 symbols.forEach(sym => {
-                    handleAddParameter(sym.toString())
+                    handleAddParameter(sym.toString());
                 });
+
                 output.value = JSON.stringify({ symbols }, null, 2);
             };
             
@@ -370,6 +382,7 @@
                 resetLatexModal,
                 toggleReadOnly,
                 parseFormula,
+                getSelectOptions,
                 // BEN
                 output
             };
