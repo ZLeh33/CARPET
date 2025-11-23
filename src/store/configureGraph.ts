@@ -1,6 +1,6 @@
 import { createStore, createLogger } from "vuex";
 import axios from "axios";
-import { IState } from "@/interfaces/TaskGraphInterface";
+import { type IState } from "@/interfaces/TaskGraphInterface";
 
 const state: IState = {
   isLoading: false,
