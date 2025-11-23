@@ -8,7 +8,7 @@
         <select name="inputEditor" id="selectedEditor" v-model="selectedEditor" style="font-size: larger;">
           <option value="">Bitte auswählen</option>
           <option value="latex">Latex Eingabe</option>
-          <option value="formel">Formel Eingabe</option>
+          <option value="formel">Formel Eingabe (Mathfield)</option>
         </select>
       </fieldset>
 
@@ -26,6 +26,7 @@
           <h4>LaTex-Vorschau:</h4>
           <textarea class="mathField previewField" readonly v-model="formelInputPreview"></textarea>
         </div>
+        <a href="https://mathlive.io/mathfield/reference/commands/" target="_blank">Latex-Commands</a>
       </div>
 
       <!-- LaTeX input -->
@@ -48,7 +49,7 @@
             virtual-keyboard-policy="off"
           ></math-field>
         </div>
-      
+      <a href="https://mathlive.io/mathfield/reference/commands/" target="_blank">Latex-Commands</a>
       </div>
 
       <button @click="parseFormula();resetLatexModal()" style="width: 30%;">fertig!</button>
@@ -70,7 +71,7 @@
                     :id="`inputTypeSelect${index}`" 
                     @change="onInputTypeSelected($event,index)"
                     >
-                    <option v-for="(value,idx) in getSelectOptions(index)" :key="idx" :value="value">{{ value }}</option>
+                    <option v-for="(value,idx) in selectOptions" :key="idx" :value="value">{{ value }}</option>
                 </select>
                 <button class="edit-button" @click="toggleReadOnly(index , $event)"><i class="fa-solid fa-pencil"></i></button>
                 <button class="delete-button" @click="handleDeleteParameter($event, index)" :id="`deleteParameter${index}`"><i class="fa-solid fa-trash"></i></button>
@@ -94,11 +95,12 @@
     import 'mathlive';
     import $, { event } from 'jquery';
     import { notify } from "@kyvg/vue3-notification";
+    import {useFloating} from '@floating-ui/vue';
     import { get, isNumber } from 'lodash';
 
     // BEN
     import { ComputeEngine } from '@cortex-js/compute-engine';
-
+    import { Parser } from 'expr-eval';
 
 
     export default defineComponent({
@@ -116,11 +118,7 @@
             const formula                   = ref("");
             const laTexInput                = ref<string>("");
             const laTexInputPreview         = ref<HTMLElement | null>(null);
-            const showAllSelectOptions      = ref<boolean>(false);
-            const selectOptions             = computed<string[]>(() => showAllSelectOptions.value 
-                                                    ? ['Bitte auswaehlen','Constant', 'Vom Pfad initialisieren', 'Funktion Aufruf', 'LaTex-Formel']
-                                                    : ['Bitte auswaehlen','LaTex-Formel']
-                                                );
+            const selectOptions             = ref(['Bitte auswaehlen','Constant', 'Vom Pfad initialisieren', 'Funktion Aufruf', 'LaTex-Formel']);
             
             let parameterListe              = ref<string[]>([]);
             let addParameter                = ref<boolean>(false);
@@ -156,7 +154,7 @@
             });
             watch(userData.value, (newUserData) => {
                     setProperty({ path: `${componentPath.value}__userData`, value: newUserData});
-                    console.log(getProperty(`${componentPath.value}__userData`));
+                    //console.log(getProperty(`${componentPath.value}__userData`));
             });
             // BEN
             const ce = new ComputeEngine();
@@ -216,20 +214,21 @@
                     $icon.removeClass('fa-check').addClass('fa-pencil');
                 }
             };
-            const createInput = (inputTyp : string, inputIndex: number, readOnly : boolean) =>{
+            const createInput = (inputTyp : string, inputIndex: number, readOnly : boolean, placeholder:string = '') =>{
                 const inputId = 'inputForParameter'+ inputIndex;
                 const selectId = 'inputTypeSelect'+ inputIndex;
                 
                 if($('#'+inputId).length == 0){
                     const $input  = $('<input>')
                                     .attr('type',inputTyp)
-                                    .attr('id',inputId);
+                                    .attr('id',inputId)
+                                    .attr('placeholder',placeholder);
                     if(readOnly)$input.prop('readonly', readOnly);
                     $input.addClass('form-element');
                     $input.insertAfter($('#'+selectId));
 
                     $input.on('change', function () {
-                        console.log($(this).val());
+                        //console.log($(this).val());
                         const param = parameterListe.value[inputIndex];
                         userData.value[param].value = String($(this).val());
                         userData.value[param].inputType = String($(this).attr('type'));
@@ -249,7 +248,7 @@
                 const inputId = 'inputForParameter'+ inputIndex;
                 $('#'+inputId).val(value).trigger('change');
             }
-            
+
             const onInputTypeSelected = (event : Event, index: number) =>{
                 const target = event.target as HTMLSelectElement;
                 const selectId : string  = target.id;
@@ -260,10 +259,10 @@
                 switch(value.toLowerCase()){
                     case 'constant' : createInput('text',index , false);
                                     break;
-                    case 'vom pfad initialisieren' : createInput('text',index, false);
+                    case 'vom pfad initialisieren' : createInput('text',index, false,'JsonFileName:parameters__x');
                                     break;
-                    case 'funktion aufruf'  : createInput('text',index, false);
-                                    break;
+                    case 'funktion aufruf'  : createInput('text',index, false,'FunktionsName([0,1,2,3];"hallo";{"a": 5,"b": 6};7)');
+                                                break;
                     case 'latex-formel' : currentIndex.value = index;
                                             showLatexModal.value = true;
                                         break;
@@ -272,10 +271,6 @@
                                             break;
                     default: break;
                 }
-            }
-            const getSelectOptions = (index : number) => {
-                showAllSelectOptions.value = index !== 0;
-                return selectOptions.value;
             }
             const handleDeleteParameter = (event : Event, index : number) =>{
                 const target = event.currentTarget as HTMLButtonElement;
@@ -313,7 +308,7 @@
                 }
                 else showNotify("Parmeter anlegen", `Das Parameter ${param} wurde nicht erfolgreich angelegt.`,"error");
             }
-
+            
             //BEN
             const parseFormula = (latex: string = "") => {
                 
@@ -329,12 +324,14 @@
                     laTexInputPreview.value     = null;
                     formelInputPreview.value    =   "";
                 }
+
                 const expr = ce.parse(formel);
 
                 // Extract elements without operators
                 const symbols = Array.from(expr.symbols ?? []);
-            
-
+                
+                console.log("Latex parsed : ",expr);
+                console.log("latex Tree : " , expr.json); //display the tree
                 console.log("LaTeX input:", formel);
                 console.log("Parsed symbols:", symbols);
 
@@ -382,7 +379,6 @@
                 resetLatexModal,
                 toggleReadOnly,
                 parseFormula,
-                getSelectOptions,
                 // BEN
                 output
             };
